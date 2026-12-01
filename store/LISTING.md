@@ -29,8 +29,8 @@ security-contact lookup via lookup.disclose.io. A missing directory entry does
 not establish that a site has no disclosure policy; a live lookup may find one.
 
 The extension reads the active tab's URL locally to derive its domain. Automatic
-directory checks send the domain to the directory's public API at
-api.disclosebot.io; they never send the full URL, path, query string or page
+directory checks send the domain to directory.disclose.io's public search
+page; they never send the full URL, path, query string or page
 contents. An optional live lookup sends the domain and a random browser-session
 token to lookup.disclose.io for fair-use limits. No account, advertising or
 cross-browser tracking.
@@ -58,23 +58,19 @@ using the disclose.io directory, with an optional live security-contact lookup.
   browser session ends and are not synced across devices.
 - **alarms**: periodically remove expired directory-cache entries from session
   storage. This alarm does not poll the visited site or run live lookups.
-- **declarativeNetRequestWithHostAccess**: apply a packaged static rule that sets
-  the Origin header to `https://directory.disclose.io` for requests to the
-  disclose.io tenant's `/v1/p/directories/adf701` API path only. The service
-  requires this Origin for its public JSON API. The rule does not access or modify visited sites.
-- **host_permissions — `https://api.disclosebot.io/*`**: fetch program search
-  results and program details from the disclose.io directory's public API.
+- **host_permissions: `https://directory.disclose.io/*`**: read program search
+  results and program details from the disclose.io directory's public pages.
 - **host_permissions — `https://lookup.disclose.io/*`**: run the user's requested
   deeper security-contact lookup and revalidate cached responses.
 
 ## Remote code
-**No.** All executable JavaScript and the static network rule ship in the ZIP.
-The extension fetches JSON data from the two API hosts; it does not download or
+**No.** All executable JavaScript ships in the ZIP.
+The extension fetches public directory pages and JSON lookup data; it does not download or
 execute remote code.
 
 ## Data-use disclosure (dashboard Privacy practices tab)
 - **Data collected:** Web history, because the active site's domain is sent to
-  the directory API for a user-facing disclosure check. The extension reads the
+  the directory for a user-facing disclosure check. The extension reads the
   tab URL locally but does not send the full URL, path, query string or page content.
 - The optional live lookup also sends a random, session-only fair-use identifier.
   The receiving services receive normal connection metadata, such as the IP

@@ -1,5 +1,5 @@
-// Canned JSON:API responses from api.disclosebot.io's public directory API.
-// Keep these aligned with the normalized contract in src/lib/directory.ts.
+// Canned directory.disclose.io pages for the browser and unit tests.
+// The markup mirrors the live search results and organization pages (checked 2026-12-01).
 
 interface FixtureProgram {
   slug: string;
@@ -9,9 +9,9 @@ interface FixtureProgram {
   securityTxtUrl?: string;
   safeHarbor?: string;
   offersBounty?: boolean;
-  offersSwag?: boolean;
-  maturityLevel?: string;
-  maturityScore?: number;
+  maturityRank: number;
+  maturityLabel: string;
+  maturityScore: number;
 }
 
 const PROGRAMS: Record<string, FixtureProgram> = {
@@ -23,8 +23,8 @@ const PROGRAMS: Record<string, FixtureProgram> = {
     securityTxtUrl: 'https://level5-example.test/.well-known/security.txt',
     safeHarbor: 'Full',
     offersBounty: true,
-    offersSwag: true,
-    maturityLevel: 'Level 5',
+    maturityRank: 5,
+    maturityLabel: 'Level 5',
     maturityScore: 95.0,
   },
   'safeharbor-example.test': {
@@ -34,8 +34,8 @@ const PROGRAMS: Record<string, FixtureProgram> = {
     contactValue: 'security@safeharbor-example.test',
     safeHarbor: 'Full',
     offersBounty: false,
-    offersSwag: false,
-    maturityLevel: 'Partial',
+    maturityRank: 3,
+    maturityLabel: 'Partial',
     maturityScore: 65.0,
   },
   'vdp-only-example.test': {
@@ -44,61 +44,48 @@ const PROGRAMS: Record<string, FixtureProgram> = {
     policyUrl: 'https://vdp-only-example.test/security',
     contactValue: 'security@vdp-only-example.test',
     safeHarbor: 'None',
-    offersBounty: false,
-    offersSwag: false,
-    maturityLevel: 'Basic',
+    maturityRank: 2,
+    maturityLabel: 'Basic',
     maturityScore: 40.0,
   },
 };
 
-function organization(program: FixtureProgram) {
-  return {
-    id: program.slug,
-    type: 'directory_organization',
-    attributes: {
-      name: program.programName,
-      slug: program.slug,
-      safe_harbor: program.safeHarbor,
-      offers_bounty: program.offersBounty,
-      offers_swag: program.offersSwag,
-      maturity_level: program.maturityLevel === 'Level 5' ? 5 : program.maturityLevel === 'Partial' ? 3 : 2,
-      maturity_label: program.maturityLevel,
-      maturity_score: program.maturityScore,
-      policy_url: program.policyUrl,
-      security_txt_url: program.securityTxtUrl,
-      contact_url: program.contactValue,
-    },
-    relationships: { policies: { data: [{ id: `policy-${program.slug}`, type: 'policy_summary' }] } },
-  };
+const esc = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+function row(program: FixtureProgram): string {
+  return `<tr>
+  <td class="org-name" data-field="org"> <a href="/o/${esc(program.slug)}" title="${esc(program.programName)}">${esc(program.programName)}</a> </td>
+  <td class="policy-col" data-field="policy"> <div> <a href="${esc(program.policyUrl)}" target="_blank" rel="noopener noreferrer" title="${esc(program.policyUrl)}"> ${esc(program.policyUrl)} </a> </div> </td>
+  <td class="contact-col" data-field="contact"> <span title="${esc(program.contactValue)}">${esc(program.contactValue)}</span> </td>
+  <td class="maturity-col" data-field="maturity"> <span class="maturity-assessment-badge" data-maturity-assessment-badge>L${program.maturityRank} ${esc(program.maturityLabel)}</span> </td>
+  <td class="score-col col-hidden" data-field="score"> <span style="font-weight: 500; color: #111827;">${program.maturityScore}</span><span style="color: #9ca3af;"> / 120</span> </td>
+</tr>`;
 }
 
-function policy(program: FixtureProgram) {
-  return {
-    id: `policy-${program.slug}`,
-    type: 'policy_summary',
-    attributes: {
-      policy_url: program.policyUrl,
-      point_of_contact: program.contactValue,
-      securitytxt_url: program.securityTxtUrl,
-      safe_harbor: program.safeHarbor,
-      offers_bounty: program.offersBounty,
-      offers_swag: program.offersSwag,
-    },
-  };
-}
-
-export function listResponseFor(query: string): string {
+/** A search results page, as served for `/?q=<query>`. */
+export function searchPageFor(query: string): string {
   const program = PROGRAMS[query.toLowerCase()];
-  return JSON.stringify({ data: program ? [organization(program)] : [], included: program ? [policy(program)] : [] });
+  const header = '<tr><th data-field="org" class="org-name">Organization</th><th data-field="contact" class="contact-col">Contact</th></tr>';
+  const body = program ? row(program) : '<tr><td class="empty-row" colspan="5">No organizations found.</td></tr>';
+  return `<!doctype html><html><body><table>${header}${body}</table></body></html>`;
 }
 
-export function detailResponseFor(slug: string): string {
+function field(label: string, value: string): string {
+  return `<div class="pol-grid-label">${label}</div>\n<div class="pol-grid-value">${value}</div>`;
+}
+
+/** An organization page, as served for `/o/<slug>`; null when the slug is unknown. */
+export function organizationPageFor(slug: string): string | null {
   const program = Object.values(PROGRAMS).find((candidate) => candidate.slug === slug);
-  if (!program) return JSON.stringify({ error: 'not found' });
-  return JSON.stringify({
-    data: organization(program),
-    included: [policy(program)],
-  });
+  if (!program) return null;
+  const link = (href: string) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">View ↗</a>`;
+  return `<!doctype html><html><body>
+${field('Contact', ` ${esc(program.contactValue)} `)}
+${field('Policy URL', link(program.policyUrl))}
+${program.securityTxtUrl ? field('security.txt', link(program.securityTxtUrl)) : ''}
+${field('Safe Harbor', program.safeHarbor ?? 'None')}
+${program.offersBounty === undefined ? '' : `<li data-maturity-attr="offers_bounty" data-maturity-state="${program.offersBounty ? 'guessed' : 'absent'}"></li>`}
+</body></html>`;
 }
 
 export const KNOWN_DOMAINS = Object.keys(PROGRAMS);

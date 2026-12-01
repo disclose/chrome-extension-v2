@@ -11,8 +11,8 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {
-  listResponseFor,
-  detailResponseFor,
+  searchPageFor,
+  organizationPageFor,
 } from '../test/fixtures/directory-mock';
 import {
   happyLookupResponse,
@@ -37,18 +37,19 @@ async function fulfill(route: Route, body: string, contentType = 'text/html') {
 }
 
 async function setupRoutes(context: BrowserContext) {
-  await context.route('https://api.disclosebot.io/v1/p/directories/adf701/organizations*', async (route) => {
+  await context.route('https://directory.disclose.io/**', async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/v1/p/directories/adf701/organizations') {
-      await fulfill(route, listResponseFor(url.searchParams.get('filter[name_cont]') ?? ''), 'application/json');
+    if (url.pathname === '/') {
+      await fulfill(route, searchPageFor(url.searchParams.get('q') ?? ''), 'text/html');
       return;
     }
-    const detailMatch = url.pathname.match(/^\/v1\/p\/directories\/adf701\/organizations\/([^/]+)$/);
-    if (!detailMatch) {
+    const detailMatch = url.pathname.match(/^\/o\/([^/]+)$/);
+    const page = detailMatch ? organizationPageFor(decodeURIComponent(detailMatch[1]!)) : null;
+    if (!page) {
       await route.fulfill({ status: 404, body: 'not mocked' });
       return;
     }
-    await fulfill(route, detailResponseFor(decodeURIComponent(detailMatch[1]!)), 'application/json');
+    await fulfill(route, page, 'text/html');
   });
   await context.route('https://lookup.disclose.io/**/*', async (route) => {
     const url = new URL(route.request().url());

@@ -113,8 +113,10 @@ function renderChips(program: ProgramSnapshot | undefined): void {
   const shFull = safeHarborLabel(program.safeHarbor) === 'Full';
   const chips: Array<{ label: string; yes: boolean }> = [
     shFull ? { label: 'Safe harbor', yes: true } : { label: 'No safe harbor', yes: false },
-    program.offersBounty ? { label: 'Bug bounty', yes: true } : { label: 'No bounty', yes: false },
   ];
+  // Unknown is not "no": the directory leaves the bounty signal unset for most entries.
+  if (program.offersBounty === true) chips.push({ label: 'Bug bounty', yes: true });
+  else if (program.offersBounty === false) chips.push({ label: 'No bounty', yes: false });
   if (program.policyUrl) chips.push({ label: 'Policy', yes: true });
   if (program.securityTxtUrl) chips.push({ label: 'security.txt', yes: true });
 

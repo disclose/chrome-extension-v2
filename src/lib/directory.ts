@@ -1,4 +1,9 @@
-// Structured directory lookup through the disclose.io tenant's public JSON:API.
+// Structured directory lookup through directory.disclose.io's public pages.
+//
+// The directory's old JSON:API (api.disclosebot.io) now refuses this extension
+// (403 origin_not_allowed, seen 2026-12-01), so the extension reads the same public
+// search and organization pages a visitor sees. Only the site's domain, and the
+// first label of it, are sent, exactly as before.
 
 import {
   HOSTING_SUBDOMAINS,
@@ -11,122 +16,123 @@ import {
 } from './match';
 import type { ProgramSnapshot } from '../types';
 
-const DIRECTORY_API_BASE_URL = 'https://api.disclosebot.io/v1/p/directories/adf701';
-const DIRECTORY_DISPLAY_BASE_URL = 'https://directory.disclose.io/o';
+const DIRECTORY_BASE_URL = 'https://directory.disclose.io';
 const FETCH_TIMEOUT_MS = 8000;
+const MAX_CANDIDATES_PER_SEARCH = 8;
 
-interface DirectoryPolicy {
-  safeHarbor?: string | null;
-  offersBounty?: boolean | null;
-  offersSwag?: boolean | null;
-  pointOfContact?: string | null;
-  contactUrl?: string | null;
-  policyUrl?: string | null;
-  securitytxtUrl?: string | null;
-}
-
-interface DirectoryOrganization {
-  name: string;
+interface SearchRow {
   slug: string;
-  safeHarbor?: string | null;
-  offersBounty?: boolean | null;
-  offersSwag?: boolean | null;
-  policyUrl?: string | null;
-  contactUrl?: string | null;
-  securityTxtUrl?: string | null;
-  maturity?: {
-    level?: number | null;
-    label?: string | null;
-    score?: number | null;
-  } | null;
-  policies?: DirectoryPolicy[] | null;
+  name: string;
+  policyUrl?: string;
+  contact?: string;
+  maturityRank?: number;
+  maturityLabel?: string;
+  maturityScore?: number;
 }
 
-interface DirectoryListResponse {
-  organizations: DirectoryOrganization[];
-}
-
-interface DirectoryProgram extends DirectoryOrganization {
+interface DirectoryProgram {
+  slug: string;
   programName: string;
+  policyUrl?: string;
+  contactUrl?: string;
   contactEmail?: string;
+  securityTxtUrl?: string;
+  safeHarbor?: string;
+  offersBounty?: boolean;
+  offersSwag?: boolean;
+  maturityRank?: number;
+  maturityLabel?: string;
+  maturityScore?: number;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: ' ' };
+
+function decode(value: string): string {
+  return value
+    .replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_, name: string) => ENTITIES[name] ?? '')
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(Number.parseInt(code, 16)));
 }
 
-function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+function text(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const cleaned = decode(value.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+  return cleaned || undefined;
 }
 
-function booleanValue(value: unknown): boolean | undefined {
-  return typeof value === 'boolean' ? value : undefined;
+/** "L3 Partial Safe Harbor" -> rank 3, label "Partial Safe Harbor". */
+function parseBadge(badge: string | undefined): { rank?: number; label?: string } {
+  if (!badge) return {};
+  const match = badge.match(/^L(\d)\s+(.*)$/i);
+  if (!match) return { label: badge };
+  return { rank: Number(match[1]), label: match[2]!.trim() || undefined };
 }
 
-function numberValue(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
-function decodePolicy(value: unknown): DirectoryPolicy | null {
-  if (!isRecord(value) || !isRecord(value.attributes)) return null;
-  const attributes = value.attributes;
-  return {
-    safeHarbor: stringValue(attributes.safe_harbor),
-    offersBounty: booleanValue(attributes.offers_bounty),
-    offersSwag: booleanValue(attributes.offers_swag),
-    pointOfContact: stringValue(attributes.point_of_contact),
-    contactUrl: stringValue(attributes.contact_url),
-    policyUrl: stringValue(attributes.policy_url) ?? stringValue(attributes.hosted_policy_url) ?? stringValue(attributes.public_url),
-    securitytxtUrl: stringValue(attributes.securitytxt_url),
-  };
-}
-
-function decodeOrganization(value: unknown, included: unknown = []): DirectoryOrganization | null {
-  if (!isRecord(value) || value.type !== 'directory_organization' || !isRecord(value.attributes)) return null;
-  const attributes = value.attributes;
-  const name = stringValue(attributes.name);
-  const slug = stringValue(attributes.slug);
-  if (!name || !slug) return null;
-  const relationships = isRecord(value.relationships) ? value.relationships : {};
-  const policyRelationship = isRecord(relationships.policies) ? relationships.policies : {};
-  const references = Array.isArray(policyRelationship.data) ? policyRelationship.data : [];
-  const resources = Array.isArray(included) ? included : [];
-  const policies = references.map((reference) => {
-    if (!isRecord(reference)) return null;
-    const resource = resources.find((candidate) => isRecord(candidate)
-      && candidate.id === reference.id && candidate.type === reference.type);
-    return decodePolicy(resource);
-  }).filter((policy): policy is DirectoryPolicy => policy !== null);
-  return {
-    name,
-    slug,
-    safeHarbor: stringValue(attributes.safe_harbor),
-    offersBounty: booleanValue(attributes.offers_bounty),
-    offersSwag: booleanValue(attributes.offers_swag),
-    policyUrl: stringValue(attributes.policy_url),
-    contactUrl: stringValue(attributes.contact_url),
-    securityTxtUrl: stringValue(attributes.security_txt_url),
-    maturity: {
-      level: numberValue(attributes.maturity_level),
-      label: stringValue(attributes.maturity_label),
-      score: numberValue(attributes.maturity_score),
-    },
-    policies,
-  };
-}
-
-function decodeListResponse(value: unknown): DirectoryListResponse {
-  if (!isRecord(value) || !Array.isArray(value.data)) {
-    throw new Error('directory API returned no JSON:API data array');
+/** Rows of a search results page. Throws when the page is not a results page. */
+export function parseSearchPage(html: string): SearchRow[] {
+  if (html.includes('No organizations found.')) return [];
+  if (!html.includes('data-field="org"')) throw new Error('directory search page has no results table');
+  const rows: SearchRow[] = [];
+  for (const match of html.matchAll(/<tr>([\s\S]*?)<\/tr>/gi)) {
+    const row = match[1]!;
+    const org = row.match(/<td class="org-name"[^>]*>\s*<a href="\/o\/([^"/?#]+)"[^>]*title="([^"]+)"/i);
+    if (!org) continue;
+    const policy = row.match(/<td class="policy-col"[\s\S]*?<a href="([^"]+)"/i);
+    const contact = row.match(/<td class="contact-col"[\s\S]*?<span title="([^"]+)"/i);
+    const badge = row.match(/data-maturity-assessment-badge[^>]*>([^<]+)</i);
+    const score = row.match(/<td class="score-col[^"]*"[\s\S]*?<span[^>]*>([\d.]+)<\/span>/i);
+    const { rank, label } = parseBadge(text(badge?.[1]));
+    const scoreValue = score ? Number.parseFloat(score[1]!) : Number.NaN;
+    rows.push({
+      slug: decode(org[1]!),
+      name: decode(org[2]!),
+      policyUrl: policy ? decode(policy[1]!) : undefined,
+      contact: contact ? decode(contact[1]!) : undefined,
+      maturityRank: rank,
+      maturityLabel: label,
+      maturityScore: Number.isFinite(scoreValue) ? scoreValue : undefined,
+    });
   }
+  return rows;
+}
+
+function detailField(html: string, label: string): string | undefined {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = html.match(new RegExp(`<div class="pol-grid-label">${escaped}<\\/div>\\s*<div class="pol-grid-value">([\\s\\S]*?)<\\/div>`, 'i'));
+  return match ? match[1] : undefined;
+}
+
+/**
+ * An organization page marks each maturity signal with a state. In the 28 Nov 2026
+ * directory data "guessed" always meant present, "absent" meant no, and "not_set" means
+ * the directory does not know. Unknown stays undefined; it is never read as "no".
+ */
+function signal(html: string, attr: string): boolean | undefined {
+  const state = html.match(new RegExp(`data-maturity-attr="${attr}"\\s+data-maturity-state="([a-z_]+)"`, 'i'))?.[1]?.toLowerCase();
+  if (state === 'guessed' || state === 'met' || state === 'verified' || state === 'present') return true;
+  if (state === 'absent' || state === 'unmet') return false;
+  return undefined;
+}
+
+function detailHref(html: string, label: string): string | undefined {
+  const href = detailField(html, label)?.match(/<a href="([^"]+)"/i)?.[1];
+  return href ? decode(href) : undefined;
+}
+
+/** The fields of an organization page that the search row does not carry. */
+export function parseDetailPage(html: string): { contact?: string; policyUrl?: string; securityTxtUrl?: string; safeHarbor?: string; offersBounty?: boolean; offersSwag?: boolean } {
+  if (!html.includes('pol-grid-label')) throw new Error('directory organization page has no policy details');
   return {
-    organizations: value.data
-      .map((organization) => decodeOrganization(organization, value.included))
-      .filter((organization): organization is DirectoryOrganization => organization !== null),
+    contact: text(detailField(html, 'Contact')),
+    policyUrl: detailHref(html, 'Policy URL'),
+    securityTxtUrl: detailHref(html, 'security.txt'),
+    safeHarbor: text(detailField(html, 'Safe Harbor')),
+    offersBounty: signal(html, 'offers_bounty'),
+    offersSwag: signal(html, 'offers_swag'),
   };
 }
 
-async function fetchJson(url: string, signal?: AbortSignal): Promise<unknown> {
+async function fetchPage(url: string, signal?: AbortSignal): Promise<string> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   const abortFromCaller = () => controller.abort();
@@ -136,47 +142,41 @@ async function fetchJson(url: string, signal?: AbortSignal): Promise<unknown> {
       signal: controller.signal,
       credentials: 'omit',
       redirect: 'follow',
-      headers: { Accept: 'application/vnd.api+json' },
+      headers: { Accept: 'text/html' },
     });
-    if (!response.ok) throw new Error(`directory API fetch failed: ${response.status}`);
-    return await response.json();
+    if (!response.ok) throw new Error(`directory fetch failed: ${response.status}`);
+    return await response.text();
   } finally {
     clearTimeout(timeout);
     if (signal) signal.removeEventListener('abort', abortFromCaller);
   }
 }
 
-function apiPath(baseUrl: string, suffix = ''): string {
-  return `${baseUrl.replace(/\/$/, '')}/organizations${suffix}`;
-}
-
-function listUrl(baseUrl: string, query: string): string {
-  const url = new URL(apiPath(baseUrl));
-  url.searchParams.set('filter[name_cont]', query);
-  url.searchParams.set('sort', 'name');
-  url.searchParams.set('page[size]', '25');
+function searchUrl(baseUrl: string, query: string): string {
+  const url = new URL('/', baseUrl);
+  url.searchParams.set('q', query);
   return url.toString();
 }
 
-function policyFor(program: DirectoryOrganization): DirectoryPolicy | undefined {
-  return program.policies?.find((policy) =>
-    Boolean(policy.policyUrl || policy.contactUrl || policy.pointOfContact || policy.securitytxtUrl),
-  ) ?? program.policies?.[0];
+function organizationUrl(baseUrl: string, slug: string): string {
+  return new URL(`/o/${encodeURIComponent(slug)}`, baseUrl).toString();
 }
 
-function toProgram(organization: DirectoryOrganization): DirectoryProgram {
-  const policy = policyFor(organization);
-  const contact = organization.contactUrl ?? policy?.contactUrl ?? policy?.pointOfContact ?? undefined;
+function toProgram(row: SearchRow, detail?: ReturnType<typeof parseDetailPage>): DirectoryProgram {
+  const contact = detail?.contact ?? row.contact;
   return {
-    ...organization,
-    programName: organization.name,
-    policyUrl: organization.policyUrl ?? policy?.policyUrl,
+    slug: row.slug,
+    programName: row.name,
+    policyUrl: detail?.policyUrl ?? row.policyUrl,
     contactUrl: isUrl(contact) ? contact : undefined,
     contactEmail: isEmail(contact) ? contact : undefined,
-    securityTxtUrl: organization.securityTxtUrl ?? policy?.securitytxtUrl,
-    safeHarbor: organization.safeHarbor || policy?.safeHarbor,
-    offersBounty: organization.offersBounty ?? policy?.offersBounty,
-    offersSwag: organization.offersSwag ?? policy?.offersSwag,
+    securityTxtUrl: detail?.securityTxtUrl,
+    safeHarbor: detail?.safeHarbor,
+    offersBounty: detail?.offersBounty,
+    offersSwag: detail?.offersSwag,
+    maturityRank: row.maturityRank,
+    maturityLabel: row.maturityLabel,
+    maturityScore: row.maturityScore,
   };
 }
 
@@ -228,41 +228,34 @@ export async function lookupDirectory(
   domain: string,
   options: { signal?: AbortSignal; baseUrl?: string } = {},
 ): Promise<DirectoryLookupResult> {
-  const baseUrl = options.baseUrl ?? DIRECTORY_API_BASE_URL;
-  const searchResponses = await Promise.allSettled(
-    buildSearchQueries(domain).map(async (query) => decodeListResponse(
-      await fetchJson(listUrl(baseUrl, query), options.signal),
-    )),
+  const baseUrl = options.baseUrl ?? DIRECTORY_BASE_URL;
+  const searches = await Promise.allSettled(
+    buildSearchQueries(domain).map(async (query) => parseSearchPage(await fetchPage(searchUrl(baseUrl, query), options.signal))),
   );
-  if (searchResponses.every((result) => result.status === 'rejected')) {
-    const failure = searchResponses[0] as PromiseRejectedResult;
+  if (searches.every((result) => result.status === 'rejected')) {
+    const failure = searches[0] as PromiseRejectedResult;
     throw new Error(`directory check unavailable: ${failure.reason instanceof Error ? failure.reason.message : String(failure.reason)}`);
   }
-  const candidates = new Map<string, DirectoryOrganization>();
-  for (const result of searchResponses) {
+  const candidates = new Map<string, SearchRow>();
+  for (const result of searches) {
     if (result.status !== 'fulfilled') continue;
-    for (const organization of result.value.organizations.slice(0, 8)) {
-      if (!candidates.has(organization.slug)) candidates.set(organization.slug, organization);
+    for (const row of result.value.slice(0, MAX_CANDIDATES_PER_SEARCH)) {
+      if (!candidates.has(row.slug)) candidates.set(row.slug, row);
     }
   }
   if (candidates.size === 0) {
-    if (searchResponses.some((result) => result.status === 'rejected')) {
+    if (searches.some((result) => result.status === 'rejected')) {
       throw new Error('directory check unavailable: a directory search failed');
     }
     return { matched: false, candidatesConsidered: 0 };
   }
 
   const programs = await Promise.all(
-    [...candidates.values()].map(async (candidate) => {
+    [...candidates.values()].map(async (row) => {
       try {
-        const document = await fetchJson(
-          apiPath(baseUrl, `/${encodeURIComponent(candidate.slug)}`),
-          options.signal,
-        );
-        const detail = isRecord(document) ? decodeOrganization(document.data, document.included) : null;
-        return toProgram(detail ?? candidate);
+        return toProgram(row, parseDetailPage(await fetchPage(organizationUrl(baseUrl, row.slug), options.signal)));
       } catch {
-        return toProgram(candidate);
+        return toProgram(row);
       }
     }),
   );
@@ -276,19 +269,18 @@ export async function lookupDirectory(
     program: {
       slug: best.slug,
       programName: best.programName,
-      policyUrl: best.policyUrl ?? undefined,
-      contactUrl: best.contactUrl ?? undefined,
-      contactEmail: best.contactEmail ?? undefined,
-      securityTxtUrl: domainOwnsHost(domain, extractHostFromUrl(best.securityTxtUrl ?? ''))
-        ? best.securityTxtUrl ?? undefined
-        : undefined,
-      safeHarbor: best.safeHarbor ?? undefined,
-      offersBounty: best.offersBounty ?? undefined,
-      offersSwag: best.offersSwag ?? undefined,
-      maturityLevel: best.maturity?.label ?? undefined,
-      maturityRank: best.maturity?.level ?? undefined,
-      maturityScore: best.maturity?.score ?? undefined,
-      directoryUrl: `${DIRECTORY_DISPLAY_BASE_URL}/${best.slug}`,
+      policyUrl: best.policyUrl,
+      contactUrl: best.contactUrl,
+      contactEmail: best.contactEmail,
+      // A security.txt the directory lists on another domain is never shown as this site's.
+      securityTxtUrl: domainOwnsHost(domain, extractHostFromUrl(best.securityTxtUrl ?? '')) ? best.securityTxtUrl : undefined,
+      safeHarbor: best.safeHarbor,
+      offersBounty: best.offersBounty,
+      offersSwag: best.offersSwag,
+      maturityLevel: best.maturityLabel,
+      maturityRank: best.maturityRank,
+      maturityScore: best.maturityScore,
+      directoryUrl: organizationUrl(DIRECTORY_BASE_URL, best.slug),
     },
   };
 }

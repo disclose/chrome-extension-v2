@@ -5,8 +5,8 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {
-  listResponseFor,
-  detailResponseFor,
+  searchPageFor,
+  organizationPageFor,
 } from '../test/fixtures/directory-mock';
 import {
   happyLookupResponse,
@@ -90,20 +90,20 @@ async function fulfillRoute(route: Route, body: string, contentType = 'text/html
 }
 
 async function setupRoutes(context: BrowserContext, lookupVariant: 'happy' | 'retaliation'): Promise<void> {
-  // 1. directory.disclose.io's widget JSON API
-  await context.route('https://api.disclosebot.io/v1/p/directories/adf701/organizations*', async (route) => {
+  // 1. directory.disclose.io's public pages
+  await context.route('https://directory.disclose.io/**', async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname === '/v1/p/directories/adf701/organizations') {
-      const q = url.searchParams.get('filter[name_cont]') ?? '';
-      await fulfillRoute(route, listResponseFor(q), 'application/json');
+    if (url.pathname === '/') {
+      await fulfillRoute(route, searchPageFor(url.searchParams.get('q') ?? ''), 'text/html');
       return;
     }
-    const detailMatch = url.pathname.match(/^\/v1\/p\/directories\/adf701\/organizations\/([^/]+)$/);
-    if (!detailMatch) {
+    const detailMatch = url.pathname.match(/^\/o\/([^/]+)$/);
+    const page = detailMatch ? organizationPageFor(decodeURIComponent(detailMatch[1]!)) : null;
+    if (!page) {
       await route.fulfill({ status: 404, body: 'not mocked' });
       return;
     }
-    await fulfillRoute(route, detailResponseFor(decodeURIComponent(detailMatch[1]!)), 'application/json');
+    await fulfillRoute(route, page, 'text/html');
   });
 
   // 2. lookup.disclose.io
@@ -397,8 +397,8 @@ async function runHappyLookupScenario(
 }
 
 async function runPopupReadinessScenarios(context: BrowserContext, sw: ServiceWorker, extId: string): Promise<void> {
-  const errorMatcher = (url: URL) => url.hostname === 'api.disclosebot.io'
-    && /^offline[- ]example/.test(url.searchParams.get('filter[name_cont]') ?? '');
+  const errorMatcher = (url: URL) => url.hostname === 'directory.disclose.io'
+    && /^offline[- ]example/.test(url.searchParams.get('q') ?? '');
   await context.route(errorMatcher, (route) => route.fulfill({ status: 503, body: 'unavailable' }));
   const scenarios = [
     { name: 'popup-before-evaluation', url: 'https://fresh-example.test/', headline: 'Not found in the disclose.io directory', disabled: false },
