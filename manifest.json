@@ -27,20 +27,10 @@
   "permissions": [
     "tabs",
     "storage",
-    "alarms",
-    "declarativeNetRequestWithHostAccess"
+    "alarms"
   ],
   "host_permissions": [
     "https://lookup.disclose.io/*",
-    "https://api.disclosebot.io/*"
-  ],
-  "declarative_net_request": {
-    "rule_resources": [
-      {
-        "id": "directory_api_origin",
-        "enabled": true,
-        "path": "rules/directory-api-origin.json"
-      }
-    ]
-  }
+    "https://directory.disclose.io/*"
+  ]
 }

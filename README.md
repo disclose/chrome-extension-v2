@@ -104,15 +104,15 @@ After any change: `bun run build`, then hit **reload ↻** on the extension's ca
 
 - It reads the active tab's URL locally to derive its **domain** (e.g. `example.com`). It never sends the full URL, path, query string or page contents to the APIs.
 - Requests have no cookies, credentials, or account identity. The optional lookup request includes one random, opaque token held only in `chrome.storage.session` for that browser session, solely so the service can apply fair-use limits.
-- The directory check runs automatically for the active tab through `api.disclosebot.io`, the directory's public API. The deeper `lookup.disclose.io` query only runs when **you** click the live-lookup button.
+- The directory check runs automatically for the active tab by reading directory.disclose.io's public search and organization pages. The deeper `lookup.disclose.io` query only runs when **you** click the live-lookup button.
 - Domain-keyed results and the lookup token are session-only and clear when the browser session ends. The extension does not use the browsing-history API or store a chronological navigation log.
-- `host_permissions` are limited to the directory API and `lookup.disclose.io`: the extension can't touch the sites you visit.
+- `host_permissions` are limited to `directory.disclose.io` and `lookup.disclose.io`: the extension can't touch the sites you visit.
 
 Full policy: **[Privacy policy](https://github.com/disclose/chrome-extension-v2/blob/main/store/PRIVACY.md)**.
 
 ## How it works
 
-- On active-tab navigation, tab activation or popup opening, the MV3 service worker derives the site's eTLD+1 and checks its cache or queries the directory's public JSON API (`api.disclosebot.io/v1/p/directories/adf701/organizations?filter[name_cont]=<name>`) for matching programs and program details.
+- On active-tab navigation, tab activation or popup opening, the MV3 service worker derives the site's eTLD+1 and checks its cache or reads the directory's public search page (`directory.disclose.io/?q=<name>`) and the matching organization pages for program details.
 - Matches are filtered so a policy hosted on a shared platform doesn't make every program on that platform match.
 - The maturity/verdict and icon color are derived from the matched program (`src/lib/maturity.ts`).
 - When you run a live lookup, the popup calls `POST https://lookup.disclose.io/api/lookup` with a session-scoped fair-use token and caches its ETag-validated result for a richer answer (security.txt, security-page probe, retaliation-history overlay).
@@ -155,7 +155,7 @@ src/
   background.ts   # MV3 service worker: tab listeners, debounce, dedupe
   popup/          # popup HTML, TypeScript, brand CSS (#673AB6 design tokens)
   lib/
-    directory.ts  # directory widget JSON API → ProgramSnapshot
+    directory.ts  # directory.disclose.io pages → ProgramSnapshot
     match.ts      # eTLD+1, hosting-domain filter, entity matching
     maturity.ts   # icon-state derivation + verdict copy
     lookup.ts     # POST lookup.disclose.io/api/lookup

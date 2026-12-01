@@ -15,7 +15,7 @@ const DOMAIN = process.env.LIVE_DOMAIN ?? 'google.com';
 const TARGET_URL = `https://www.${DOMAIN}/`;
 assert.equal(eligibleDomainForUrl(TARGET_URL), DOMAIN, 'LIVE_DOMAIN must be an eligible public registrable domain');
 const LABEL = DOMAIN.replace(/\.[^.]+$/, '');
-const API_HOSTS = new Set(['api.disclosebot.io', 'widgets.disclosebot.io', 'lookup.disclose.io']);
+const API_HOSTS = new Set(['directory.disclose.io', 'lookup.disclose.io']);
 
 interface NetworkResult {
   url: string;
@@ -135,8 +135,8 @@ async function testExtension(temp: string): Promise<void> {
     const unexpectedFailures = networkFailures.filter(({ request, error }) =>
       !(error === 'net::ERR_ABORTED' && responseStatuses.get(request) === 304));
     assert.deepEqual(unexpectedFailures.map(({ request, error }) => `${request.url()}: ${error}`), [], 'production API request failed');
-    const directoryRequests = network.filter((request) => new URL(request.url).hostname === 'api.disclosebot.io');
-    assert.ok(directoryRequests.length > 0, 'no production directory API request was observed');
+    const directoryRequests = network.filter((request) => new URL(request.url).hostname === 'directory.disclose.io');
+    assert.ok(directoryRequests.length > 0, 'no production directory request was observed');
     assert.ok(directoryRequests.every((request) => request.status === 200), 'directory request did not succeed');
     const report = {
       status: 'passed', version: manifestVersion, checkedAt: new Date().toISOString(),

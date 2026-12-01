@@ -26,20 +26,12 @@ function lookup(tabId: number, domain: string): Promise<LookupResponse> {
 
 function directoryResponse(input: RequestInfo | URL): Response {
   const url = new URL(String(input));
-  const slug = url.pathname.includes('/organizations/')
-    ? url.pathname.split('/').at(-1)!
-    : url.searchParams.get('filter[name_cont]')!.split('.')[0]!;
-  const organization = {
-    id: slug,
-    type: 'directory_organization',
-    attributes: {
-      name: slug,
-      slug,
-      policy_url: `https://${slug}.test/security`,
-      safe_harbor: slug === 'alpha' ? 'full' : 'none',
-    },
-  };
-  return Response.json({ data: url.pathname.includes('/organizations/') ? organization : [organization] });
+  const detail = url.pathname.startsWith('/o/');
+  const slug = detail ? url.pathname.split('/').at(-1)! : url.searchParams.get('q')!.split('.')[0]!;
+  const html = detail
+    ? `<div class="pol-grid-label">Policy URL</div>\n<div class="pol-grid-value"><a href="https://${slug}.test/security">View</a></div>\n<div class="pol-grid-label">Safe Harbor</div>\n<div class="pol-grid-value">${slug === 'alpha' ? 'Full' : 'None'}</div>`
+    : `<table><tr><th data-field="org">Organization</th></tr><tr><td class="org-name" data-field="org"><a href="/o/${slug}" title="${slug}">${slug}</a></td><td class="policy-col"><a href="https://${slug}.test/security">x</a></td></tr></table>`;
+  return new Response(html, { headers: { 'content-type': 'text/html' } });
 }
 
 async function waitFor(predicate: () => boolean): Promise<void> {
@@ -112,8 +104,8 @@ describe('current-tab background evaluation', () => {
       return directoryResponse(input);
     }) as typeof fetch;
     expect((await getEvaluation(108)).evaluation?.domain).toBe('alpha.test');
-    const searches = requests.filter((request) => new URL(request.url).pathname.endsWith('/organizations'));
-    expect(searches.map((request) => new URL(request.url).searchParams.get('filter[name_cont]')).sort()).toEqual(['alpha', 'alpha.test']);
+    const searches = requests.filter((request) => new URL(request.url).pathname === '/');
+    expect(searches.map((request) => new URL(request.url).searchParams.get('q')).sort()).toEqual(['alpha', 'alpha.test']);
     expect(credentials.every((value) => value === 'omit')).toBe(true);
     for (const request of requests) {
       expect(request.url).not.toMatch(/dummy-secret|private|token|sub\.alpha|user/);

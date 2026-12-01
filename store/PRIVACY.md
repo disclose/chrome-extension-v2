@@ -23,7 +23,7 @@ account.
 
 | When | Destination | What is sent |
 |------|-------------|--------------|
-| Automatically for the active tab's disclosure check | The directory's public API at `https://api.disclosebot.io/v1/p/directories/adf701` | The registrable domain, domain-derived search text and requested directory program identifiers |
+| Automatically for the active tab's disclosure check | The directory's public pages at `https://directory.disclose.io` | The registrable domain, domain-derived search text and requested directory program identifiers |
 | When you click the live-lookup button | `https://lookup.disclose.io/api/lookup` | The registrable domain and a random browser-session fair-use token; a cached-response identifier may be sent to revalidate a result |
 
 Both services support the disclose.io Project's disclosure tools. Requests omit
@@ -34,8 +34,7 @@ authentication data or advertising identifiers.
 
 The live-lookup token is random, opaque and held only in Chrome's session
 storage. It is cleared when the browser session ends and is not an account ID or
-cross-browser identifier. The directory requests use a fixed directory Origin
-header so the public directory API can accept them.
+cross-browser identifier.
 
 ## Local storage
 
