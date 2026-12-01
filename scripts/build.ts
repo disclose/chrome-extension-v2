@@ -105,7 +105,6 @@ async function copyStaticAssets(): Promise<void> {
   await copyFile(path.join(ROOT, 'manifest.json'), path.join(DIST, 'manifest.json'));
   await copyFile(path.join(ROOT, 'src/popup/popup.html'), path.join(DIST, 'popup.html'));
   await copyFile(path.join(ROOT, 'src/popup/popup.css'), path.join(DIST, 'popup.css'));
-  await cp(path.join(ROOT, 'rules'), path.join(DIST, 'rules'), { recursive: true });
 }
 
 async function renderIcons(): Promise<void> {
