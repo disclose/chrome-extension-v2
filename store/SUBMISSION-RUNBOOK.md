@@ -1,6 +1,6 @@
 # Chrome Web Store submission runbook
 
-Submit **disclose.io v0.2.2** under **casey@disclose.io**. Use the dashboard's actual
+Submit **disclose.io v0.2.3** under **casey@disclose.io**. Use the dashboard's actual
 status to decide whether this is a new listing or an update.
 
 ## 1. Prepare the tested package
@@ -16,7 +16,7 @@ bun run package
 bun store/make-assets.ts
 ```
 
-Upload `artifacts/disclose-extension-v0.2.2.zip`. Its integrity digest is in
+Upload `artifacts/disclose-extension-v0.2.3.zip`. Its integrity digest is in
 `artifacts/SHA256SUMS`. Images and listing copy are in `store/`.
 
 The opt-in `test:live` check uses a disposable Chromium profile and real APIs to
@@ -39,7 +39,7 @@ may require the account owner's interaction.
 
 For an existing item, open its Package page and upload a new version. For a new
 item, choose **New item** and upload the ZIP. Wait for package validation and
-resolve all errors before continuing. Confirm that the dashboard shows **0.2.2**.
+resolve all errors before continuing. Confirm that the dashboard shows **0.2.3**.
 
 ## 4. Complete the listing
 
@@ -52,7 +52,7 @@ Use `store/LISTING.md` for:
 Use the current public policy after merging the release changes:
 **https://github.com/disclose/chrome-extension-v2/blob/main/store/PRIVACY.md**.
 Check that its live text matches this release. The older Cloudflare privacy page
-still serves the July 2026 draft and must not be used for version 0.2.2.
+still serves the July 2026 draft and must not be used for version 0.2.3.
 
 Upload:
 

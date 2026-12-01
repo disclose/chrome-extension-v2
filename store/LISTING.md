@@ -1,6 +1,6 @@
 # Chrome Web Store listing: disclose.io
 
-Listing text and reviewer declarations for version 0.2.2. Keep disclose.io lowercase.
+Listing text and reviewer declarations for version 0.2.3. Keep disclose.io lowercase.
 The dashboard is the source of truth for submission status.
 
 ## Product name
@@ -81,7 +81,7 @@ execute remote code.
 - **Not used for creditworthiness / lending:** affirm.
 - **Privacy policy URL:** `https://github.com/disclose/chrome-extension-v2/blob/main/store/PRIVACY.md`.
   This public repository policy is the launch policy. The older Cloudflare page
-  still serves the July 2026 draft and must not be used for version 0.2.2.
+  still serves the July 2026 draft and must not be used for version 0.2.3.
 
 ## Reviewer test instructions
 No login or credentials are required. Open a public HTTPS site, click the
