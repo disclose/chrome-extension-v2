@@ -76,7 +76,7 @@ The color of the toolbar icon encodes the same thing at a glance: deeper purple 
 
 ## Install
 
-**Chrome Web Store:** release preparation is underway. A public listing link will be added after Google approves publication.
+**Chrome Web Store:** not yet listed. Install from a release below.
 
 **Install from a release (no build needed):**
 
@@ -113,7 +113,7 @@ Full policy: **[Privacy policy](https://github.com/disclose/chrome-extension-v2/
 ## How it works
 
 - On active-tab navigation, tab activation or popup opening, the MV3 service worker derives the site's eTLD+1 and checks its cache or queries the directory's public JSON API (`api.disclosebot.io/v1/p/directories/adf701/organizations?filter[name_cont]=<name>`) for matching programs and program details.
-- Matches are filtered with the same hosting-domain + entity-match logic the `lookup.disclose.io` server uses, so a platform-hosted policy doesn't make every program match.
+- Matches are filtered so a policy hosted on a shared platform doesn't make every program on that platform match.
 - The maturity/verdict and icon color are derived from the matched program (`src/lib/maturity.ts`).
 - When you run a live lookup, the popup calls `POST https://lookup.disclose.io/api/lookup` with a session-scoped fair-use token and caches its ETag-validated result for a richer answer (security.txt, security-page probe, retaliation-history overlay).
 
